@@ -92,6 +92,18 @@ def test_server_log_gives_the_pool_usage_retractions_acceptance_and_cached_share
     )
 
 
+def test_accept_length_ignores_block_accept_length() -> None:
+    """The summary must not average the capped and uncapped lengths."""
+    log = (
+        "Decode batch, #running-req: 4, accept len: 3.00, "
+        "block accept len: 5.00, cuda graph: True, "
+        "gen throughput (token/s): 110.00"
+    )
+
+    assert read_server_log(log).accept_length_mean == pytest.approx(3.0)
+    assert read_decode_batches(log)[0].accept_length == pytest.approx(3.0)
+
+
 BASELINE_DECODE_LOG = """\
 2026-11-02 18:59:10,100 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch, #running-req: 14, #token: 425966, token usage: 8.80, cuda graph: True, gen throughput (token/s): 2000.00, #queue-req: 2
 2026-11-02 18:59:12,100 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch, #running-req: 14, #token: 431312, token usage: 8.90, cuda graph: False, gen throughput (token/s): 2200.00, #queue-req: 2
