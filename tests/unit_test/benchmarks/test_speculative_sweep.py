@@ -92,6 +92,45 @@ def test_server_log_gives_the_pool_usage_retractions_acceptance_and_cached_share
     )
 
 
+def test_cap_accept_reports_committed_length_only() -> None:
+    """The summary averaged the capped and uncapped lengths from the same line."""
+    line = (
+        "Decode batch, #running-req: 4, token usage: 0.25, "
+        "accept len: 3.00, accept rate: 0.29, cap len: 3.50, block accept len: 5.00, "
+        "cuda graph: True, gen throughput (token/s): 110.00, #queue-req: 0"
+    )
+    assert read_server_log(line).accept_length_mean == 3.0
+    assert read_decode_batches(line)[0].accept_length == 3.0
+
+
+def test_post_capture_pool_reports_backed_target_tokens() -> None:
+    """The target pool size disappeared when the server resized it after capture."""
+    draft = "Post-capture KV sizing: draft KV cache allocated. dtype: torch.bfloat16, #tokens: 16384, KV size: 1.00 GB"
+    lines = [
+        "KV Cache VA upper bound. dtype: torch.bfloat16, #tokens: 65536, KV size: 4.00 GB",
+        "Post-capture KV sizing: KV cache allocated. dtype: torch.bfloat16, #tokens: 32768, KV size: 2.00 GB, avail mem=1.00 GB",
+        draft,
+    ]
+    assert read_server_log("\n".join(lines)).kv_pool_tokens == 32768
+    assert read_server_log(draft).kv_pool_tokens is None
+
+
+def test_decode_batches_with_forward_iteration_numbers() -> None:
+    """Logging forward iterations dropped every decode batch from the report."""
+    line = (
+        "Decode batch [401], #running-req: 4, token usage: 0.25, "
+        "cuda graph: True, gen throughput (token/s): 110.00, #queue-req: 0"
+    )
+    assert read_decode_batches(line) == [
+        DecodeBatchLine(
+            running_requests=4,
+            accept_length=None,
+            used_cuda_graph=True,
+            gen_throughput_tokens_per_s=110.0,
+        )
+    ]
+
+
 BASELINE_DECODE_LOG = """\
 2026-11-02 18:59:10,100 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch, #running-req: 14, #token: 425966, token usage: 8.80, cuda graph: True, gen throughput (token/s): 2000.00, #queue-req: 2
 2026-11-02 18:59:12,100 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch, #running-req: 14, #token: 431312, token usage: 8.90, cuda graph: False, gen throughput (token/s): 2200.00, #queue-req: 2
