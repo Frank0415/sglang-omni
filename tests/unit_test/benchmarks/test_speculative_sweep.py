@@ -99,6 +99,7 @@ CAP_ACCEPT_SERVER_LOG = """\
 # SGLang 1.0.0 on H800, Ming-3.0-asr-tiny without a draft and with SGLANG_LOG_FORWARD_ITERS enabled.
 NUMBERED_DECODE_SERVER_LOG = """\
 2026-12-26 14:58:23,880 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch [2], #running-req: 1, #full token: 145, full token usage: 0.00, mamba num: 1, mamba usage: 0.12, cuda graph: True, gen throughput (token/s): 0.02, #queue-req: 0
+2026-12-26 14:58:23,996 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch [10], #running-req: 1, #full token: 153, full token usage: 0.00, mamba num: 1, mamba usage: 0.12, cuda graph: True, gen throughput (token/s): 325.92, #queue-req: 0
 """
 # SGLang 1.0.0 on H800, MOSS-Transcribe-Diarize without a draft after graph capture.
 POST_CAPTURE_KV_SERVER_LOG = """\
@@ -107,10 +108,19 @@ POST_CAPTURE_KV_SERVER_LOG = """\
 """
 
 
-def test_cap_accept_reports_committed_length_only() -> None:
-    """The summary averaged the capped and uncapped lengths from the same line."""
-    assert read_server_log(CAP_ACCEPT_SERVER_LOG).accept_length_mean == 3.0
-    assert read_decode_batches(CAP_ACCEPT_SERVER_LOG)[0].accept_length == 3.0
+@pytest.mark.parametrize(
+    "server_log",
+    [
+        CAP_ACCEPT_SERVER_LOG,
+        CAP_ACCEPT_SERVER_LOG.replace("Decode batch,", "Decode batch [10],"),
+    ],
+    ids=["captured", "with-iteration-number"],
+)
+def test_cap_accept_reports_committed_length_only(server_log: str) -> None:
+    """The summary and the decode row should both report the committed length."""
+    (batch,) = read_decode_batches(server_log)
+    assert batch.accept_length == 3.0
+    assert read_server_log(server_log).accept_length_mean == 3.0
 
 
 def test_post_capture_pool_reports_backed_target_tokens() -> None:
@@ -126,7 +136,13 @@ def test_decode_batches_with_forward_iteration_numbers() -> None:
             accept_length=None,
             used_cuda_graph=True,
             gen_throughput_tokens_per_s=0.02,
-        )
+        ),
+        DecodeBatchLine(
+            running_requests=1,
+            accept_length=None,
+            used_cuda_graph=True,
+            gen_throughput_tokens_per_s=325.92,
+        ),
     ]
 
 
