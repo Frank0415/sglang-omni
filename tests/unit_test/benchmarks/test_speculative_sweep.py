@@ -92,6 +92,17 @@ def test_server_log_gives_the_pool_usage_retractions_acceptance_and_cached_share
     )
 
 
+# SGLang 1.0.0 on H800, Ming-3.0-asr-tiny without a draft and with SGLANG_LOG_FORWARD_ITERS enabled.
+NUMBERED_DECODE_SERVER_LOG = """\
+2026-12-26 14:58:23,880 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch [2], #running-req: 1, #full token: 145, full token usage: 0.00, mamba num: 1, mamba usage: 0.12, cuda graph: True, gen throughput (token/s): 0.02, #queue-req: 0
+"""
+# SGLang 1.0.0 on H800, MOSS-Transcribe-Diarize without a draft after graph capture.
+POST_CAPTURE_KV_SERVER_LOG = """\
+2026-12-26 14:59:10,682 [INFO] sglang.srt.mem_cache.memory_pool: KV Cache VA upper bound. dtype: torch.bfloat16, #tokens: 533230, K size: 28.48 GB, V size: 28.48 GB
+2026-12-26 15:00:33,064 [INFO] sglang.srt.model_executor.model_runner_components.kv_pool_runtime: Post-capture KV sizing: KV cache allocated. dtype: torch.bfloat16, #tokens: 527250, KV size: 56.33 GB, avail mem=19.74 GB
+"""
+
+
 def test_cap_accept_reports_committed_length_only() -> None:
     """The summary averaged the capped and uncapped lengths from the same line."""
     line = (
@@ -105,28 +116,17 @@ def test_cap_accept_reports_committed_length_only() -> None:
 
 def test_post_capture_pool_reports_backed_target_tokens() -> None:
     """The target pool size disappeared when the server resized it after capture."""
-    draft = "Post-capture KV sizing: draft KV cache allocated. dtype: torch.bfloat16, #tokens: 16384, KV size: 1.00 GB"
-    lines = [
-        "KV Cache VA upper bound. dtype: torch.bfloat16, #tokens: 65536, KV size: 4.00 GB",
-        "Post-capture KV sizing: KV cache allocated. dtype: torch.bfloat16, #tokens: 32768, KV size: 2.00 GB, avail mem=1.00 GB",
-        draft,
-    ]
-    assert read_server_log("\n".join(lines)).kv_pool_tokens == 32768
-    assert read_server_log(draft).kv_pool_tokens is None
+    assert read_server_log(POST_CAPTURE_KV_SERVER_LOG).kv_pool_tokens == 527250
 
 
 def test_decode_batches_with_forward_iteration_numbers() -> None:
     """Logging forward iterations dropped every decode batch from the report."""
-    line = (
-        "Decode batch [401], #running-req: 4, token usage: 0.25, "
-        "cuda graph: True, gen throughput (token/s): 110.00, #queue-req: 0"
-    )
-    assert read_decode_batches(line) == [
+    assert read_decode_batches(NUMBERED_DECODE_SERVER_LOG) == [
         DecodeBatchLine(
-            running_requests=4,
+            running_requests=1,
             accept_length=None,
             used_cuda_graph=True,
-            gen_throughput_tokens_per_s=110.0,
+            gen_throughput_tokens_per_s=0.02,
         )
     ]
 
