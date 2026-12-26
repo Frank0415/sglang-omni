@@ -92,6 +92,10 @@ def test_server_log_gives_the_pool_usage_retractions_acceptance_and_cached_share
     )
 
 
+# SGLang 1.0.0 on H800, Ming-3.0-asr-tiny with DSpark in cap-accept mode and a 0.25 verify budget fraction.
+CAP_ACCEPT_SERVER_LOG = """\
+2026-12-26 15:12:57,636 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch, #running-req: 1, #full token: 162, full token usage: 0.00, mamba num: 1, mamba usage: 0.12, accept len: 3.00, accept rate: 0.25, cap len: 3.00, block accept len: 9.00, cuda graph: True, gen throughput (token/s): 0.05, #queue-req: 0
+"""
 # SGLang 1.0.0 on H800, Ming-3.0-asr-tiny without a draft and with SGLANG_LOG_FORWARD_ITERS enabled.
 NUMBERED_DECODE_SERVER_LOG = """\
 2026-12-26 14:58:23,880 [INFO] sglang.srt.managers.scheduler_components.metrics_reporter: Decode batch [2], #running-req: 1, #full token: 145, full token usage: 0.00, mamba num: 1, mamba usage: 0.12, cuda graph: True, gen throughput (token/s): 0.02, #queue-req: 0
@@ -105,13 +109,8 @@ POST_CAPTURE_KV_SERVER_LOG = """\
 
 def test_cap_accept_reports_committed_length_only() -> None:
     """The summary averaged the capped and uncapped lengths from the same line."""
-    line = (
-        "Decode batch, #running-req: 4, token usage: 0.25, "
-        "accept len: 3.00, accept rate: 0.29, cap len: 3.50, block accept len: 5.00, "
-        "cuda graph: True, gen throughput (token/s): 110.00, #queue-req: 0"
-    )
-    assert read_server_log(line).accept_length_mean == 3.0
-    assert read_decode_batches(line)[0].accept_length == 3.0
+    assert read_server_log(CAP_ACCEPT_SERVER_LOG).accept_length_mean == 3.0
+    assert read_decode_batches(CAP_ACCEPT_SERVER_LOG)[0].accept_length == 3.0
 
 
 def test_post_capture_pool_reports_backed_target_tokens() -> None:
